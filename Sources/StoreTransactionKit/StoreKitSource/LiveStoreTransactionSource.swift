@@ -1,6 +1,7 @@
 import Dispatch
 import Foundation
 import StoreKit
+import Synchronization
 
 #if canImport(UIKit) && !os(watchOS)
     import UIKit
@@ -78,16 +79,15 @@ package extension StoreTransactionSource {
 private final class LiveSubscriptionRefreshes: Sendable {
     private let events = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
     private let timer = DispatchSource.makeTimerSource()
+    private let deadlines = Mutex<[Date]>([])
 
     init() {
-        timer.setEventHandler { [continuation = events.continuation] in
-            continuation.yield(())
-        }
+        timer.setEventHandler { [weak self] in self?.timerFired() }
         timer.activate()
     }
 
     func schedule(for statuses: [Product.SubscriptionInfo.Status], queriedAt queryDate: Date) {
-        let next = statuses.compactMap { status -> Date? in
+        let dates = statuses.compactMap { status -> Date? in
             guard case .verified(let transaction) = status.transaction else { return nil }
             switch status.state {
             case .subscribed:
@@ -98,10 +98,29 @@ private final class LiveSubscriptionRefreshes: Sendable {
             default:
                 return nil
             }
-        }.filter { $0 > queryDate }.min()
+        }.filter { $0 > queryDate }
+        deadlines.withLock { pending in
+            pending = dates
+            armTimer(for: pending.min())
+        }
+    }
 
-        // A deadline that elapsed during the query still needs a fresh status.
-        timer.schedule(wallDeadline: next.map { .now() + max(0, $0.timeIntervalSinceNow) } ?? .distantFuture)
+    private func timerFired() {
+        let now = Date()
+        let reachedDeadline = deadlines.withLock { pending in
+            let count = pending.count
+            pending.removeAll { $0 <= now }
+            // Keep later deadlines armed even if this reconciliation fails.
+            armTimer(for: pending.min())
+            return pending.count < count
+        }
+        if reachedDeadline {
+            events.continuation.yield(())
+        }
+    }
+
+    private func armTimer(for date: Date?) {
+        timer.schedule(wallDeadline: date.map { .now() + max(0, $0.timeIntervalSinceNow) } ?? .distantFuture)
     }
 
     func observe(
