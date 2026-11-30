@@ -98,7 +98,11 @@ Current entitlements that were finished by another process or device may still
 require an unrecognized-subscription decision for typed projection.
 
 The live store observes `Product.SubscriptionInfo.Status.updates`.
-Subscription-status changes trigger a fresh entitlement reconciliation. For
+Subscription-status changes trigger a fresh entitlement reconciliation. The
+store also queries StoreKit at the next verified subscription expiration or
+billing grace period expiration. On iOS, iPadOS, Mac Catalyst, tvOS, and
+visionOS, it reconciles when the app returns to the foreground.
+StoreKit’s current status determines whether access continues after a deadline. For
 the catalog's subscription group, `Product.SubscriptionInfo.status(for:)`
 determines membership: verified transactions in `.subscribed` or
 `.inGracePeriod` grant access, while expired, revoked, and billing-retry-only
