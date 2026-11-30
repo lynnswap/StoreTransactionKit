@@ -487,6 +487,21 @@ struct StoreTransactionKitIntegrationTests {
     }
 
     @Test
+    func cancelledSubscriptionLosesAccessAtEndOfPeriod() async throws {
+        try await withTestContext { context in
+            context.session.timeRate = .oneRenewalEveryTenSeconds
+            let transaction = try await context.session.buyProduct(
+                identifier: Plans.ProductID.tier1_Monthly.rawValue
+            )
+            try await context.waitForEntitlements([.tier1])
+            try context.session.disableAutoRenewForTransaction(
+                identifier: UInt(transaction.id)
+            )
+            try await context.waitForEntitlements([])
+        }
+    }
+
+    @Test
     func renewalPublishesTheNewTransactionLineage() async throws {
         try await withTestContext { context in
             let initial = try await context.session.buyProduct(

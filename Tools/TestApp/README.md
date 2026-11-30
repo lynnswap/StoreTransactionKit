@@ -16,7 +16,7 @@ The serialized suite covers:
 - verification failures that are reported and remain unfinished
 - immediate Tier 1-to-Tier 2 upgrades
 - Tier 2-to-Tier 1 downgrades at renewal
-- cancellation remaining entitled until explicit expiration
+- cancellation remaining entitled until explicit expiration or the end of an accelerated renewal period
 - renewal transaction lineage and durable handling before status publication
 - refunds
 - empty, existing-entitlement, and failed restores
@@ -52,7 +52,7 @@ done
 ```
 
 The tests wait for observable state changes with cancellation-aware event
-signals. They don't use fixed sleeps or accelerated wall-clock time. A suite
+signals. The natural-expiration test accelerates subscription time with StoreKit Test and waits for the store to remove access. A suite
 time limit exists only to surface a missing event as a failed test instead of
 hanging the test process.
 
